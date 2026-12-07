@@ -1,20 +1,17 @@
-//! SigmaOS-dmi-information — CLI over the persistent information store.
+//! SigmaOS-dmi-information — DMI/SMBIOS information CLI.
 //!
 //! Commands:
-//!   information add <id> <name> [kind] [detail]
-//!   information list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   dmi info            — key fields summary
+//!   dmi all             — every readable field
+//!   dmi get <field>     — one field (e.g. product_name, bios_date)
+//!   dmi raw             — raw dump incl. unreadable markers
+//!   dmi stats           — readable/unreadable counts
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_DMI_INFORMATION_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/dmi-information.db`.
+//! Source: /sys/class/dmi/id (override with SIGMAOS_DMI_ROOT).
 
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use dmi_information::{DmiInformation, Event, Information};
+use dmi_information::system_info;
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-dmi-information: {msg}");
@@ -23,53 +20,16 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-dmi-information [--store PATH] <command>\n\
+        "usage: sigmaos-dmi-information <command>\n\
          \n\
          commands:\n\
-         \x20 information add <id> <name> [kind] [detail]\n\
-         \x20 information list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
+         \x20 info\n\
+         \x20 all\n\
+         \x20 get <field>\n\
+         \x20 raw\n\
          \x20 stats"
     );
     std::process::exit(2);
-}
-
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DMI_INFORMATION_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/dmi-information.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/dmi-information.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("dmi-information.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn main() -> ExitCode {
@@ -77,88 +37,77 @@ fn main() -> ExitCode {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
+    let Some((cmd, rest)) = args.split_first() else {
+        usage();
     };
-    let mut store = match DmiInformation::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
+    let info = match system_info() {
+        Ok(i) => i,
+        Err(e) => return fail(format!("cannot read DMI info: {e}")),
     };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "information" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_information(Information {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    if info.fields.is_empty() {
+        return fail("no DMI data (not a DMI/SMBIOS system or restricted)");
+    }
+    match cmd.as_str() {
+        "info" => {
+            let show = |label: &str, v: Option<&str>| {
+                if let Some(v) = v {
+                    println!("{label:<16} {v}");
+                }
+            };
+            show("System Vendor", info.sys_vendor());
+            show("Product Name", info.product_name());
+            show("Product SKU", info.product_sku());
+            show("Product Serial", info.product_serial());
+            show("Product UUID", info.product_uuid());
+            show("Board Vendor", info.board_vendor());
+            show("Board Name", info.board_name());
+            show("Chassis Vendor", info.chassis_vendor());
+            show("Chassis Type", info.chassis_type());
+            show("BIOS Vendor", info.bios_vendor());
+            show("BIOS Version", info.bios_version());
+            show("BIOS Date", info.bios_date());
+            ExitCode::SUCCESS
+        }
+        "all" => {
+            for f in info.fields.values() {
+                match &f.value {
+                    Some(v) => println!("{:<24} {}", f.name, v),
+                    None => println!(
+                        "{:<24} [unreadable: {}]",
+                        f.name,
+                        f.error.as_deref().unwrap_or("?")
+                    ),
                 }
             }
-            Some("list") => {
-                for it in store.informations() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
+            ExitCode::SUCCESS
+        }
+        "raw" => {
+            for f in info.fields.values() {
+                println!("{}", f.name);
+                match &f.value {
+                    Some(v) => println!("    {v}"),
+                    None => println!("    <unreadable>"),
                 }
             }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+            ExitCode::SUCCESS
+        }
+        "get" => {
+            let Some(name) = rest.first() else {
+                return fail("usage: get <field>");
+            };
+            match info.get(name) {
+                Some(v) => {
+                    println!("{v}");
+                    ExitCode::SUCCESS
                 }
+                None => fail(format!("field {name:?} not readable")),
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
+        }
         "stats" => {
-            println!("informations: {}", store.information_count());
-            println!("events: {}", store.event_count());
+            let (ok, bad) = info.stats();
+            println!("fields: {} readable, {} unreadable", ok, bad);
+            ExitCode::SUCCESS
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
