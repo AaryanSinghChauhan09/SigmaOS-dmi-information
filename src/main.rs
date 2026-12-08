@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-dmi-information — DMI/SMBIOS information CLI.
 //!
 //! Commands:
