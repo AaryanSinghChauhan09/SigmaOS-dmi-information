@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dmi-information-maintenance
-description: Maintain SigmaOS-dmi-information (system): DMI Information
+description: "Maintain SigmaOS-dmi-information (system): DMI Information"
 ---
 
 # SigmaOS-dmi-information Maintenance & Parity Skill
