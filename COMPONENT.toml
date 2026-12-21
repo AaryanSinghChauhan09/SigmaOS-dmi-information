@@ -7,7 +7,7 @@ description = "DMI Information"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-dmi-information"]
 depends_on = []
 
 [maturity]
