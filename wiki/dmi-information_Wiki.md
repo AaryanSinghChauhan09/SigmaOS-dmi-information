@@ -4,7 +4,7 @@ DMI Information
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-dmi-information`
 - **Maturity:** Implemented
 - **Language:** rust
 
