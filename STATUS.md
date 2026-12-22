@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** DMI Information
+- **Description:** Real DMI/SMBIOS reader via /sys/class/dmi/id.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-dmi-information` · Version `0.1.0` · Kind `hardware` · Category `Hardware`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

@@ -1,10 +1,10 @@
 # SigmaOS-dmi-information
 
-DMI Information
+Real DMI/SMBIOS reader via /sys/class/dmi/id.
 
 ## Overview
 
-`SigmaOS-dmi-information` — DMI Information. It follows the fleet-wide
+`SigmaOS-dmi-information` — Real DMI/SMBIOS reader via /sys/class/dmi/id.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

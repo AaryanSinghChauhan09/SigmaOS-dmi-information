@@ -1,6 +1,6 @@
 # SigmaOS-dmi-information Component Wiki
 
-DMI Information
+Real DMI/SMBIOS reader via /sys/class/dmi/id.
 
 ## Component contract
 

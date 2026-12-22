@@ -1,6 +1,6 @@
 # SigmaOS-dmi-information
 
-- **Description:** DMI Information
+- **Description:** Real DMI/SMBIOS reader via /sys/class/dmi/id.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~302 non-empty LOC
 - **Tests:** `tests/` present
